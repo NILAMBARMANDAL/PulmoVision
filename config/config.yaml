@@ -1,0 +1,24 @@
+project:
+  name: PulmoVision
+  seed: 42
+
+data:
+  dataset_name: PneumoniaMNIST
+  raw_dir: data/raw
+  processed_dir: data/processed
+  split_file: data/processed/clean_splits.json
+  image_size: 224
+
+artifacts:
+  root_dir: artifacts/clean_training
+  model_dir: artifacts/clean_training/models
+  metrics_dir: artifacts/clean_training/metrics
+  plots_dir: artifacts/clean_training/plots
+
+logging:
+  log_dir: logs
+  level: INFO
+
+classes:
+  0: Normal
+  1: Pneumonia

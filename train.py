@@ -1,11 +1,26 @@
+import torch
+
 from pulmovision.config.configuration import (
     ConfigurationManager
 )
 
+from pulmovision.components.data_ingestion import (
+    DataIngestion
+)
+
+from pulmovision.components.data_validation import (
+    DataValidation
+)
+
+from pulmovision.components.data_transformation import (
+    DataTransformation
+)
+
+from pulmovision.exception import DataTransformationError
+
 from pulmovision.logger import logger
 
 from pulmovision.utils.common import (
-    read_json,
     set_seed,
     get_device
 )
@@ -16,7 +31,7 @@ def main():
     config = ConfigurationManager()
 
     logger.info(
-        "PulmoVision training pipeline initialized"
+        "Starting PulmoVision pipeline"
     )
 
     set_seed(
@@ -25,53 +40,172 @@ def main():
 
     device = get_device()
 
-    data_config = config.get_data_config()
+    # =====================================
+    # STAGE 1: DATA INGESTION
+    # =====================================
 
-    training_params = config.get_training_params()
+    logger.info("=" * 60)
+    logger.info("STAGE 1: DATA INGESTION")
+    logger.info("=" * 60)
 
-    models = config.get_models()
-
-    split_path = (
-        config.project_root
-        / data_config["split_file"]
+    ingestion_config = (
+        config.get_data_ingestion_config()
     )
 
-    splits = read_json(split_path)
-
-    logger.info(
-        f"Dataset: {data_config['dataset_name']}"
+    ingestion = DataIngestion(
+        config=ingestion_config
     )
 
-    logger.info(
-        f"Training images: {len(splits['train_indices'])}"
-    )
-
-    logger.info(
-        f"Validation images: {len(splits['val_indices'])}"
+    ingestion_artifact = (
+        ingestion.initiate_data_ingestion()
     )
 
     logger.info(
-        f"Test images: {len(splits['official_test_indices'])}"
+        "Stage 1 completed successfully"
+    )
+
+    # =====================================
+    # STAGE 2: DATA VALIDATION
+    # =====================================
+
+    logger.info("=" * 60)
+    logger.info("STAGE 2: DATA VALIDATION")
+    logger.info("=" * 60)
+
+    validation_config = (
+        config.get_data_validation_config()
+    )
+
+    validation = DataValidation(
+
+        config=validation_config,
+
+        ingestion_artifact=ingestion_artifact
+
+    )
+
+    validation_artifact = (
+        validation.initiate_data_validation()
     )
 
     logger.info(
-        f"Batch size: {training_params['batch_size']}"
+        "Stage 2 completed successfully"
+    )
+
+    # =====================================
+    # STAGE 3: DATA TRANSFORMATION
+    # =====================================
+
+    logger.info("=" * 60)
+    logger.info("STAGE 3: DATA TRANSFORMATION")
+    logger.info("=" * 60)
+
+    transformation_config = (
+        config.get_data_transformation_config()
+    )
+
+    transformation = DataTransformation(
+
+        config=transformation_config,
+
+        ingestion_artifact=ingestion_artifact,
+
+        validation_artifact=validation_artifact
+
+    )
+
+    transformation_artifact = (
+        transformation.initiate_data_transformation()
+    )
+
+    train_loader = transformation_artifact.train_loader
+
+    val_loader = transformation_artifact.val_loader
+
+    # Inspect a training batch
+
+    images, labels = next(iter(train_loader))
+
+    logger.info(
+        f"Training image shape: {images.shape}"
     )
 
     logger.info(
-        f"Epochs: {training_params['epochs']}"
+        f"Training label shape: {labels.shape}"
     )
 
     logger.info(
-        f"Models: {models}"
+        f"Image dtype: {images.dtype}"
     )
 
     logger.info(
-        f"Training device: {device}"
+        f"Label dtype: {labels.dtype}"
+    )
+
+    # Verify transformed tensor dimensions
+
+    image_size = transformation_config.image_size
+
+    expected_shape = (3, image_size, image_size)
+
+    if tuple(images.shape[1:]) != expected_shape:
+
+        raise DataTransformationError(
+            f"Unexpected image shape: {images.shape}"
+        )
+
+    if labels.shape != (images.size(0), 1):
+
+        raise DataTransformationError(
+            f"Unexpected label shape: {labels.shape}"
+        )
+
+    if not torch.isfinite(images).all():
+
+        raise DataTransformationError(
+            "Non-finite image values detected"
+        )
+
+    if labels.dtype != torch.float32:
+
+        raise DataTransformationError(
+            "Labels must be float32"
+        )
+
+    # Inspect validation batch
+
+    val_images, val_labels = next(
+        iter(val_loader)
     )
 
     logger.info(
-        "Pipeline configuration test successful"
+        f"Validation image shape: {val_images.shape}"
+    )
+
+    logger.info(
+        f"Validation label shape: {val_labels.shape}"
+    )
+
+    # Test GPU transfer
+
+    images = images.to(device)
+
+    labels = labels.to(device)
+
+    logger.info(
+        f"Image device: {images.device}"
+    )
+
+    logger.info(
+        f"Label device: {labels.device}"
+    )
+
+    logger.info(
+        "Stage 3 completed successfully"
+    )
+
+    logger.info(
+        "Data pipeline is ready for model training"
     )
 
 
@@ -84,7 +218,7 @@ if __name__ == "__main__":
     except Exception:
 
         logger.exception(
-            "Pipeline initialization failed"
+            "PulmoVision pipeline failed"
         )
 
         raise

@@ -8,6 +8,10 @@ training:
 optimizer:
   name: Adam
   learning_rate: 0.001
+  weight_decay: 0.0
+  beta1: 0.9
+  beta2: 0.999
+  epsilon: 0.00000001
 
 fine_tuning:
   backbone_lr: 0.00001
@@ -20,6 +24,11 @@ scheduler:
   mode: min
   factor: 0.5
   patience: 1
+  threshold: 0.0001
+  threshold_mode: rel
+  cooldown: 0
+  min_lr: 0.0000001
+  eps: 0.00000001
 
 augmentation:
   rotation: 5
@@ -36,3 +45,12 @@ normalization:
 models:
   - resnet18
   - densenet121
+
+loss:
+  name: BCEWithLogitsLoss
+  use_pos_weight: false
+
+early_stopping:
+  mode: min
+  min_delta: 0.0001
+  restore_best_weights: true

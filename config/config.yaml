@@ -22,3 +22,12 @@ logging:
 classes:
   0: Normal
   1: Pneumonia
+
+validation:
+  expected_train_size: 4682
+  expected_val_size: 524
+  expected_test_size: 624
+  expected_unique_test_size: 621
+  valid_labels: [0, 1]
+  expected_dtype: uint8
+  report_file: artifacts/clean_training/metrics/data_validation_report.json

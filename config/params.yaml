@@ -54,3 +54,6 @@ early_stopping:
   mode: min
   min_delta: 0.0001
   restore_best_weights: true
+
+model_training:
+  pretrained: true

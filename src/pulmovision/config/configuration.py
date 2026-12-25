@@ -3,7 +3,8 @@ from pathlib import Path
 from pulmovision.entity.config_entity import (
     DataIngestionConfig,
     DataValidationConfig,
-    DataTransformationConfig
+    DataTransformationConfig,
+    ModelTrainerConfig
 )
 
 from pulmovision.logger import setup_logger
@@ -54,6 +55,10 @@ class ConfigurationManager:
             "Configuration initialized successfully"
         )
 
+    # =========================================
+    # Configuration Validation
+    # =========================================
+
     def validate_config(self):
 
         required_sections = [
@@ -80,7 +85,10 @@ class ConfigurationManager:
             "scheduler",
             "augmentation",
             "normalization",
-            "models"
+            "models",
+            "loss",
+            "early_stopping",
+            "model_training"
         ]
 
         for section in required_parameters:
@@ -91,24 +99,44 @@ class ConfigurationManager:
                     f"Missing parameter section: {section}"
                 )
 
+        # Training parameters
+
         training = self.params["training"]
 
-        if training["batch_size"] <= 0:
+        if (
+            type(training["batch_size"]) is not int
+            or training["batch_size"] <= 0
+        ):
 
             raise ConfigurationError(
-                "Batch size must be positive"
+                "Batch size must be a positive integer"
             )
 
-        if training["epochs"] <= 0:
+        if (
+            type(training["epochs"]) is not int
+            or training["epochs"] <= 0
+        ):
 
             raise ConfigurationError(
-                "Epoch count must be positive"
+                "Epoch count must be a positive integer"
             )
 
-        if training["num_workers"] < 0:
+        if (
+            type(training["patience"]) is not int
+            or training["patience"] <= 0
+        ):
 
             raise ConfigurationError(
-                "num_workers cannot be negative"
+                "Training patience must be a positive integer"
+            )
+
+        if (
+            type(training["num_workers"]) is not int
+            or training["num_workers"] < 0
+        ):
+
+            raise ConfigurationError(
+                "num_workers must be a non-negative integer"
             )
 
         if not 0 <= training["threshold"] <= 1:
@@ -116,6 +144,42 @@ class ConfigurationManager:
             raise ConfigurationError(
                 "Threshold must be between 0 and 1"
             )
+
+        # Fine-tuning parameters
+
+        fine_tuning = self.params["fine_tuning"]
+
+        if (
+            type(fine_tuning["epochs"]) is not int
+            or fine_tuning["epochs"] <= 0
+        ):
+
+            raise ConfigurationError(
+                "Fine-tuning epochs must be a positive integer"
+            )
+
+        if (
+            type(fine_tuning["patience"]) is not int
+            or fine_tuning["patience"] <= 0
+        ):
+
+            raise ConfigurationError(
+                "Fine-tuning patience must be a positive integer"
+            )
+
+        if fine_tuning["backbone_lr"] <= 0:
+
+            raise ConfigurationError(
+                "Backbone learning rate must be positive"
+            )
+
+        if fine_tuning["classifier_lr"] <= 0:
+
+            raise ConfigurationError(
+                "Classifier learning rate must be positive"
+            )
+
+        # Normalization parameters
 
         normalization = self.params["normalization"]
 
@@ -137,18 +201,93 @@ class ConfigurationManager:
                 "Standard deviation must be positive"
             )
 
+        # Model training parameters
+
+        model_training = self.params["model_training"]
+
+        if not isinstance(
+            model_training["pretrained"],
+            bool
+        ):
+
+            raise ConfigurationError(
+                "Pretrained must be a boolean"
+            )
+
+        # Loss parameters
+
+        if not isinstance(
+            self.params["loss"]["use_pos_weight"],
+            bool
+        ):
+
+            raise ConfigurationError(
+                "use_pos_weight must be a boolean"
+            )
+
+        # Early stopping parameters
+
+        early_stopping = self.params["early_stopping"]
+
+        if early_stopping["mode"] not in ("min", "max"):
+
+            raise ConfigurationError(
+                "Early stopping mode must be min or max"
+            )
+
+        if early_stopping["min_delta"] < 0:
+
+            raise ConfigurationError(
+                "Minimum delta cannot be negative"
+            )
+
+        if not isinstance(
+            early_stopping["restore_best_weights"],
+            bool
+        ):
+
+            raise ConfigurationError(
+                "restore_best_weights must be a boolean"
+            )
+
+        # Model availability
+
+        if not isinstance(self.params["models"], list):
+
+            raise ConfigurationError(
+                "Models must be provided as a list"
+            )
+
+        if not self.params["models"]:
+
+            raise ConfigurationError(
+                "At least one model must be configured"
+            )
+
+    # =========================================
+    # Artifact Directories
+    # =========================================
+
     def create_artifact_directories(self):
 
         artifacts = self.config["artifacts"]
 
         directories = [
+
             self.project_root / artifacts["root_dir"],
+
             self.project_root / artifacts["model_dir"],
+
             self.project_root / artifacts["metrics_dir"],
+
             self.project_root / artifacts["plots_dir"]
         ]
 
         create_directories(directories)
+
+    # =========================================
+    # General Configuration
+    # =========================================
 
     def get_data_config(self):
 
@@ -162,6 +301,10 @@ class ConfigurationManager:
 
         return self.params["models"]
 
+    # =========================================
+    # Data Ingestion Configuration
+    # =========================================
+
     def get_data_ingestion_config(self):
 
         data = self.config["data"]
@@ -170,7 +313,10 @@ class ConfigurationManager:
 
             dataset_name=data["dataset_name"],
 
-            raw_dir=self.project_root / data["raw_dir"],
+            raw_dir=(
+                self.project_root
+                / data["raw_dir"]
+            ),
 
             processed_dir=(
                 self.project_root
@@ -184,6 +330,10 @@ class ConfigurationManager:
 
             image_size=data["image_size"]
         )
+
+    # =========================================
+    # Data Validation Configuration
+    # =========================================
 
     def get_data_validation_config(self):
 
@@ -223,6 +373,10 @@ class ConfigurationManager:
             )
         )
 
+    # =========================================
+    # Data Transformation Configuration
+    # =========================================
+
     def get_data_transformation_config(self):
 
         training = self.params["training"]
@@ -260,4 +414,93 @@ class ConfigurationManager:
             ),
 
             seed=self.config["project"]["seed"]
+        )
+
+    # =========================================
+    # Model Training Configuration
+    # =========================================
+
+    def get_model_trainer_config(
+        self,
+        model_name,
+        stage="frozen"
+    ):
+
+        model_name = model_name.strip().lower()
+
+        stage = stage.strip().lower()
+
+        if model_name not in self.params["models"]:
+
+            raise ConfigurationError(
+                f"Unsupported model: {model_name}"
+            )
+
+        if stage not in ("frozen", "fine_tuned"):
+
+            raise ConfigurationError(
+                f"Unsupported training stage: {stage}"
+            )
+
+        training = self.params["training"]
+
+        fine_tuning = self.params["fine_tuning"]
+
+        artifacts = self.config["artifacts"]
+
+        if stage == "frozen":
+
+            epochs = training["epochs"]
+
+            patience = training["patience"]
+
+        else:
+
+            epochs = fine_tuning["epochs"]
+
+            patience = fine_tuning["patience"]
+
+        return ModelTrainerConfig(
+
+            model_name=model_name,
+
+            stage=stage,
+
+            epochs=epochs,
+
+            patience=patience,
+
+            threshold=training["threshold"],
+
+            pretrained=self.params[
+                "model_training"
+            ]["pretrained"],
+
+            model_dir=(
+                self.project_root
+                / artifacts["model_dir"]
+            ),
+
+            metrics_dir=(
+                self.project_root
+                / artifacts["metrics_dir"]
+            ),
+
+            optimizer_config=self.params[
+                "optimizer"
+            ].copy(),
+
+            fine_tuning_config=fine_tuning.copy(),
+
+            scheduler_config=self.params[
+                "scheduler"
+            ].copy(),
+
+            early_stopping_config=self.params[
+                "early_stopping"
+            ].copy(),
+
+            loss_config=self.params[
+                "loss"
+            ].copy()
         )

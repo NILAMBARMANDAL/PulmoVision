@@ -1,224 +1,132 @@
-import torch
+import argparse
 
-from pulmovision.config.configuration import (
-    ConfigurationManager
+from pulmovision.pipeline.training_pipeline import (
+    TrainingPipeline
 )
 
-from pulmovision.components.data_ingestion import (
-    DataIngestion
-)
 
-from pulmovision.components.data_validation import (
-    DataValidation
-)
+def parse_arguments():
 
-from pulmovision.components.data_transformation import (
-    DataTransformation
-)
+    parser = argparse.ArgumentParser(
 
-from pulmovision.exception import DataTransformationError
+        description=(
+            "PulmoVision model training pipeline"
+        )
+    )
 
-from pulmovision.logger import logger
+    parser.add_argument(
 
-from pulmovision.utils.common import (
-    set_seed,
-    get_device
-)
+        "--model",
+
+        type=str,
+
+        choices=[
+            "resnet18",
+            "densenet121"
+        ],
+
+        required=True,
+
+        help="Model architecture"
+    )
+
+    parser.add_argument(
+
+        "--stage",
+
+        type=str,
+
+        choices=[
+            "frozen",
+            "fine_tuned"
+        ],
+
+        default="frozen",
+
+        help="Training stage"
+    )
+
+    parser.add_argument(
+
+        "--resume",
+
+        action="store_true",
+
+        help="Resume from the latest checkpoint"
+    )
+
+    parser.add_argument(
+
+        "--smoke-test",
+
+        action="store_true",
+
+        help="Run a small experiment on real data"
+    )
+
+    return parser.parse_args()
 
 
 def main():
 
-    config = ConfigurationManager()
+    args = parse_arguments()
 
-    logger.info(
-        "Starting PulmoVision pipeline"
+    pipeline = TrainingPipeline(
+
+        model_name=args.model,
+
+        stage=args.stage,
+
+        resume=args.resume,
+
+        smoke_test=args.smoke_test
     )
 
-    set_seed(
-        config.config["project"]["seed"]
+    artifact = pipeline.run()
+
+    print("\n" + "=" * 60)
+
+    print("PULMOVISION TRAINING SUMMARY")
+
+    print("=" * 60)
+
+    print("Model:", artifact.model_name)
+
+    print("Stage:", artifact.stage)
+
+    print("Best epoch:", artifact.best_epoch)
+
+    print(
+        "Best validation loss:",
+        artifact.best_val_loss
     )
 
-    device = get_device()
-
-    # =====================================
-    # STAGE 1: DATA INGESTION
-    # =====================================
-
-    logger.info("=" * 60)
-    logger.info("STAGE 1: DATA INGESTION")
-    logger.info("=" * 60)
-
-    ingestion_config = (
-        config.get_data_ingestion_config()
+    print(
+        "Total epochs:",
+        artifact.total_epochs
     )
 
-    ingestion = DataIngestion(
-        config=ingestion_config
+    print(
+        "Early stopped:",
+        artifact.early_stopped
     )
 
-    ingestion_artifact = (
-        ingestion.initiate_data_ingestion()
+    print(
+        "Best model:",
+        artifact.best_model_path
     )
 
-    logger.info(
-        "Stage 1 completed successfully"
+    print(
+        "Last model:",
+        artifact.last_model_path
     )
 
-    # =====================================
-    # STAGE 2: DATA VALIDATION
-    # =====================================
-
-    logger.info("=" * 60)
-    logger.info("STAGE 2: DATA VALIDATION")
-    logger.info("=" * 60)
-
-    validation_config = (
-        config.get_data_validation_config()
-    )
-
-    validation = DataValidation(
-
-        config=validation_config,
-
-        ingestion_artifact=ingestion_artifact
-
-    )
-
-    validation_artifact = (
-        validation.initiate_data_validation()
-    )
-
-    logger.info(
-        "Stage 2 completed successfully"
-    )
-
-    # =====================================
-    # STAGE 3: DATA TRANSFORMATION
-    # =====================================
-
-    logger.info("=" * 60)
-    logger.info("STAGE 3: DATA TRANSFORMATION")
-    logger.info("=" * 60)
-
-    transformation_config = (
-        config.get_data_transformation_config()
-    )
-
-    transformation = DataTransformation(
-
-        config=transformation_config,
-
-        ingestion_artifact=ingestion_artifact,
-
-        validation_artifact=validation_artifact
-
-    )
-
-    transformation_artifact = (
-        transformation.initiate_data_transformation()
-    )
-
-    train_loader = transformation_artifact.train_loader
-
-    val_loader = transformation_artifact.val_loader
-
-    # Inspect a training batch
-
-    images, labels = next(iter(train_loader))
-
-    logger.info(
-        f"Training image shape: {images.shape}"
-    )
-
-    logger.info(
-        f"Training label shape: {labels.shape}"
-    )
-
-    logger.info(
-        f"Image dtype: {images.dtype}"
-    )
-
-    logger.info(
-        f"Label dtype: {labels.dtype}"
-    )
-
-    # Verify transformed tensor dimensions
-
-    image_size = transformation_config.image_size
-
-    expected_shape = (3, image_size, image_size)
-
-    if tuple(images.shape[1:]) != expected_shape:
-
-        raise DataTransformationError(
-            f"Unexpected image shape: {images.shape}"
-        )
-
-    if labels.shape != (images.size(0), 1):
-
-        raise DataTransformationError(
-            f"Unexpected label shape: {labels.shape}"
-        )
-
-    if not torch.isfinite(images).all():
-
-        raise DataTransformationError(
-            "Non-finite image values detected"
-        )
-
-    if labels.dtype != torch.float32:
-
-        raise DataTransformationError(
-            "Labels must be float32"
-        )
-
-    # Inspect validation batch
-
-    val_images, val_labels = next(
-        iter(val_loader)
-    )
-
-    logger.info(
-        f"Validation image shape: {val_images.shape}"
-    )
-
-    logger.info(
-        f"Validation label shape: {val_labels.shape}"
-    )
-
-    # Test GPU transfer
-
-    images = images.to(device)
-
-    labels = labels.to(device)
-
-    logger.info(
-        f"Image device: {images.device}"
-    )
-
-    logger.info(
-        f"Label device: {labels.device}"
-    )
-
-    logger.info(
-        "Stage 3 completed successfully"
-    )
-
-    logger.info(
-        "Data pipeline is ready for model training"
+    print(
+        "History:",
+        artifact.history_path
     )
 
 
 if __name__ == "__main__":
 
-    try:
-
-        main()
-
-    except Exception:
-
-        logger.exception(
-            "PulmoVision pipeline failed"
-        )
-
-        raise
+    main()

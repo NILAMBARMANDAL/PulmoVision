@@ -85,3 +85,46 @@ class DataTransformationArtifact:
     val_loader: DataLoader
     test_loader: DataLoader
     unique_test_loader: DataLoader
+    
+    
+# =========================================
+# Model Training
+# =========================================
+
+@dataclass(frozen=True)
+class ModelTrainerConfig:
+
+    model_name: str
+    stage: str
+
+    epochs: int
+    patience: int
+    threshold: float
+
+    pretrained: bool
+
+    model_dir: Path
+    metrics_dir: Path
+
+    optimizer_config: dict
+    fine_tuning_config: dict
+    scheduler_config: dict
+    early_stopping_config: dict
+    loss_config: dict
+
+
+@dataclass(frozen=True)
+class ModelTrainerArtifact:
+
+    model_name: str
+    stage: str
+
+    best_epoch: int
+    best_val_loss: float
+
+    best_model_path: Path
+    last_model_path: Path
+    history_path: Path
+
+    total_epochs: int
+    early_stopped: bool

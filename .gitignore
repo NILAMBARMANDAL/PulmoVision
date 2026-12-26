@@ -130,3 +130,7 @@ temp/
 .cache/
 *.tmp
 *.bak
+# ==========================================
+# Local development verification scripts
+# ==========================================
+/scripts/checks/

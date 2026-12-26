@@ -127,4 +127,33 @@ class ModelTrainerArtifact:
     history_path: Path
 
     total_epochs: int
-    early_stopped: bool
+    early_stopped: bool\
+    
+    
+# =========================================
+# Model Evaluation
+# =========================================
+
+@dataclass(frozen=True)
+class ModelEvaluationConfig:
+
+    model_name: str
+    stage: str
+    checkpoint_path: Path
+    metrics_dir: Path
+    predictions_dir: Path
+    threshold: float
+
+
+@dataclass(frozen=True)
+class ModelEvaluationArtifact:
+
+    model_name: str
+    stage: str
+    split: str
+    checkpoint_epoch: int
+    metrics: dict
+    metrics_path: Path
+    predictions_path: Path
+    inference_time_seconds: float
+    total_samples: int

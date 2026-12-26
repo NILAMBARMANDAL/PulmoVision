@@ -4,7 +4,8 @@ from pulmovision.entity.config_entity import (
     DataIngestionConfig,
     DataValidationConfig,
     DataTransformationConfig,
-    ModelTrainerConfig
+    ModelTrainerConfig,
+    ModelEvaluationConfig
 )
 
 from pulmovision.logger import setup_logger
@@ -35,12 +36,15 @@ class ConfigurationManager:
             self.project_root / "config" / "params.yaml"
         )
 
+        # Load configuration files
         self.config = read_yaml(self.config_path)
 
         self.params = read_yaml(self.params_path)
 
+        # Validate configuration
         self.validate_config()
 
+        # Initialize logging
         self.logger = setup_logger(
             log_dir=(
                 self.project_root
@@ -49,6 +53,7 @@ class ConfigurationManager:
             level=self.config["logging"]["level"]
         )
 
+        # Create artifact directories
         self.create_artifact_directories()
 
         self.logger.info(
@@ -100,7 +105,6 @@ class ConfigurationManager:
                 )
 
         # Training parameters
-
         training = self.params["training"]
 
         if (
@@ -146,7 +150,6 @@ class ConfigurationManager:
             )
 
         # Fine-tuning parameters
-
         fine_tuning = self.params["fine_tuning"]
 
         if (
@@ -180,7 +183,6 @@ class ConfigurationManager:
             )
 
         # Normalization parameters
-
         normalization = self.params["normalization"]
 
         if (
@@ -202,7 +204,6 @@ class ConfigurationManager:
             )
 
         # Model training parameters
-
         model_training = self.params["model_training"]
 
         if not isinstance(
@@ -215,7 +216,6 @@ class ConfigurationManager:
             )
 
         # Loss parameters
-
         if not isinstance(
             self.params["loss"]["use_pos_weight"],
             bool
@@ -226,7 +226,6 @@ class ConfigurationManager:
             )
 
         # Early stopping parameters
-
         early_stopping = self.params["early_stopping"]
 
         if early_stopping["mode"] not in ("min", "max"):
@@ -251,7 +250,6 @@ class ConfigurationManager:
             )
 
         # Model availability
-
         if not isinstance(self.params["models"], list):
 
             raise ConfigurationError(
@@ -273,13 +271,9 @@ class ConfigurationManager:
         artifacts = self.config["artifacts"]
 
         directories = [
-
             self.project_root / artifacts["root_dir"],
-
             self.project_root / artifacts["model_dir"],
-
             self.project_root / artifacts["metrics_dir"],
-
             self.project_root / artifacts["plots_dir"]
         ]
 
@@ -503,4 +497,94 @@ class ConfigurationManager:
             loss_config=self.params[
                 "loss"
             ].copy()
+        )
+
+    # =========================================
+    # Model Evaluation Configuration
+    # =========================================
+
+    def get_model_evaluation_config(
+        self,
+        model_name: str,
+        stage: str
+    ) -> ModelEvaluationConfig:
+
+        # Normalize user input
+        model_name = model_name.strip().lower()
+
+        stage = stage.strip().lower()
+
+        # Validate model name
+        supported_models = self.params["models"]
+
+        if model_name not in supported_models:
+
+            raise ConfigurationError(
+                f"Unsupported model: {model_name}. "
+                f"Available models: {supported_models}"
+            )
+
+        # Validate training stage
+        supported_stages = (
+            "frozen",
+            "fine_tuned"
+        )
+
+        if stage not in supported_stages:
+
+            raise ConfigurationError(
+                f"Unsupported stage: {stage}. "
+                f"Available stages: {supported_stages}"
+            )
+
+        artifacts = self.config["artifacts"]
+
+        # Locate the best saved checkpoint
+        checkpoint_path = (
+            self.project_root
+            / artifacts["model_dir"]
+            / model_name
+            / stage
+            / "best.pth"
+        )
+
+        # Create evaluation output directories
+        evaluation_dir = (
+            self.project_root
+            / artifacts["root_dir"]
+            / "evaluation"
+            / model_name
+            / stage
+        )
+
+        metrics_dir = (
+            evaluation_dir
+            / "metrics"
+        )
+
+        predictions_dir = (
+            evaluation_dir
+            / "predictions"
+        )
+
+        create_directories([
+            metrics_dir,
+            predictions_dir
+        ])
+
+        return ModelEvaluationConfig(
+
+            model_name=model_name,
+
+            stage=stage,
+
+            checkpoint_path=checkpoint_path,
+
+            metrics_dir=metrics_dir,
+
+            predictions_dir=predictions_dir,
+
+            threshold=self.params[
+                "training"
+            ]["threshold"]
         )

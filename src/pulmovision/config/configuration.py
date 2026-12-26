@@ -5,7 +5,8 @@ from pulmovision.entity.config_entity import (
     DataValidationConfig,
     DataTransformationConfig,
     ModelTrainerConfig,
-    ModelEvaluationConfig
+    ModelEvaluationConfig,
+    ThresholdOptimizationConfig
 )
 
 from pulmovision.logger import setup_logger
@@ -93,7 +94,8 @@ class ConfigurationManager:
             "models",
             "loss",
             "early_stopping",
-            "model_training"
+            "model_training",
+            "threshold_optimization"
         ]
 
         for section in required_parameters:
@@ -104,7 +106,10 @@ class ConfigurationManager:
                     f"Missing parameter section: {section}"
                 )
 
-        # Training parameters
+        # =====================================
+        # Training Parameters
+        # =====================================
+
         training = self.params["training"]
 
         if (
@@ -143,13 +148,19 @@ class ConfigurationManager:
                 "num_workers must be a non-negative integer"
             )
 
-        if not 0 <= training["threshold"] <= 1:
+        if (
+            type(training["threshold"]) not in (int, float)
+            or not 0 <= training["threshold"] <= 1
+        ):
 
             raise ConfigurationError(
                 "Threshold must be between 0 and 1"
             )
 
-        # Fine-tuning parameters
+        # =====================================
+        # Fine-Tuning Parameters
+        # =====================================
+
         fine_tuning = self.params["fine_tuning"]
 
         if (
@@ -182,7 +193,10 @@ class ConfigurationManager:
                 "Classifier learning rate must be positive"
             )
 
-        # Normalization parameters
+        # =====================================
+        # Normalization Parameters
+        # =====================================
+
         normalization = self.params["normalization"]
 
         if (
@@ -203,7 +217,10 @@ class ConfigurationManager:
                 "Standard deviation must be positive"
             )
 
-        # Model training parameters
+        # =====================================
+        # Model Training Parameters
+        # =====================================
+
         model_training = self.params["model_training"]
 
         if not isinstance(
@@ -215,7 +232,10 @@ class ConfigurationManager:
                 "Pretrained must be a boolean"
             )
 
-        # Loss parameters
+        # =====================================
+        # Loss Parameters
+        # =====================================
+
         if not isinstance(
             self.params["loss"]["use_pos_weight"],
             bool
@@ -225,7 +245,10 @@ class ConfigurationManager:
                 "use_pos_weight must be a boolean"
             )
 
-        # Early stopping parameters
+        # =====================================
+        # Early Stopping Parameters
+        # =====================================
+
         early_stopping = self.params["early_stopping"]
 
         if early_stopping["mode"] not in ("min", "max"):
@@ -249,7 +272,10 @@ class ConfigurationManager:
                 "restore_best_weights must be a boolean"
             )
 
-        # Model availability
+        # =====================================
+        # Model Availability
+        # =====================================
+
         if not isinstance(self.params["models"], list):
 
             raise ConfigurationError(
@@ -260,6 +286,141 @@ class ConfigurationManager:
 
             raise ConfigurationError(
                 "At least one model must be configured"
+            )
+
+        # =====================================
+        # Threshold Optimization Validation
+        # =====================================
+
+        self.validate_threshold_optimization()
+
+    # =========================================
+    # Threshold Optimization Validation
+    # =========================================
+
+    def validate_threshold_optimization(self):
+
+        params = self.params[
+            "threshold_optimization"
+        ]
+
+        if not isinstance(params, dict):
+
+            raise ConfigurationError(
+                "Threshold optimization must be a dictionary"
+            )
+
+        required_keys = [
+            "default_threshold",
+            "minimum_recall",
+            "strategies",
+            "selection_strategy",
+            "tie_breaker",
+            "use_unique_probabilities"
+        ]
+
+        for key in required_keys:
+
+            if key not in params:
+
+                raise ConfigurationError(
+                    f"Missing threshold parameter: {key}"
+                )
+
+        # Validate default threshold
+        default_threshold = params[
+            "default_threshold"
+        ]
+
+        if (
+            type(default_threshold) not in (int, float)
+            or not 0 <= default_threshold <= 1
+        ):
+
+            raise ConfigurationError(
+                "Default threshold must be between 0 and 1"
+            )
+
+        # Validate minimum recall
+        minimum_recall = params[
+            "minimum_recall"
+        ]
+
+        if (
+            type(minimum_recall) not in (int, float)
+            or not 0 < minimum_recall <= 1
+        ):
+
+            raise ConfigurationError(
+                "Minimum recall must be in (0, 1]"
+            )
+
+        # Supported optimization strategies
+        supported_strategies = {
+            "default",
+            "youden_j",
+            "f1",
+            "f2",
+            "recall_constrained"
+        }
+
+        strategies = params["strategies"]
+
+        if (
+            not isinstance(strategies, list)
+            or not strategies
+        ):
+
+            raise ConfigurationError(
+                "Strategies must be a non-empty list"
+            )
+
+        # Validate individual strategies
+        for strategy in strategies:
+
+            if (
+                not isinstance(strategy, str)
+                or strategy not in supported_strategies
+            ):
+
+                raise ConfigurationError(
+                    f"Unsupported optimization strategy: "
+                    f"{strategy}"
+                )
+
+        # Check for duplicate strategies
+        if len(strategies) != len(set(strategies)):
+
+            raise ConfigurationError(
+                "Duplicate threshold strategies detected"
+            )
+
+        # Validate selection strategy
+        selection_strategy = params[
+            "selection_strategy"
+        ]
+
+        if selection_strategy not in strategies:
+
+            raise ConfigurationError(
+                "Selection strategy must be included "
+                "in configured strategies"
+            )
+
+        # Validate tie breaker
+        tie_breaker = params["tie_breaker"]
+
+        if tie_breaker != "closest_to_default":
+
+            raise ConfigurationError(
+                "Unsupported threshold tie breaker"
+            )
+
+        # Validate threshold search method
+        if params["use_unique_probabilities"] is not True:
+
+            raise ConfigurationError(
+                "Unique probability search must be enabled"
             )
 
     # =========================================
@@ -299,7 +460,9 @@ class ConfigurationManager:
     # Data Ingestion Configuration
     # =========================================
 
-    def get_data_ingestion_config(self):
+    def get_data_ingestion_config(
+        self
+    ) -> DataIngestionConfig:
 
         data = self.config["data"]
 
@@ -329,7 +492,9 @@ class ConfigurationManager:
     # Data Validation Configuration
     # =========================================
 
-    def get_data_validation_config(self):
+    def get_data_validation_config(
+        self
+    ) -> DataValidationConfig:
 
         validation = self.config["validation"]
 
@@ -371,7 +536,9 @@ class ConfigurationManager:
     # Data Transformation Configuration
     # =========================================
 
-    def get_data_transformation_config(self):
+    def get_data_transformation_config(
+        self
+    ) -> DataTransformationConfig:
 
         training = self.params["training"]
 
@@ -416,9 +583,9 @@ class ConfigurationManager:
 
     def get_model_trainer_config(
         self,
-        model_name,
-        stage="frozen"
-    ):
+        model_name: str,
+        stage: str = "frozen"
+    ) -> ModelTrainerConfig:
 
         model_name = model_name.strip().lower()
 
@@ -539,7 +706,7 @@ class ConfigurationManager:
 
         artifacts = self.config["artifacts"]
 
-        # Locate the best saved checkpoint
+        # Locate best checkpoint
         checkpoint_path = (
             self.project_root
             / artifacts["model_dir"]
@@ -548,7 +715,7 @@ class ConfigurationManager:
             / "best.pth"
         )
 
-        # Create evaluation output directories
+        # Evaluation directories
         evaluation_dir = (
             self.project_root
             / artifacts["root_dir"]
@@ -587,4 +754,89 @@ class ConfigurationManager:
             threshold=self.params[
                 "training"
             ]["threshold"]
+        )
+
+    # =========================================
+    # Threshold Optimization Configuration
+    # =========================================
+
+    def get_threshold_optimization_config(
+        self,
+        model_name: str,
+        stage: str
+    ) -> ThresholdOptimizationConfig:
+
+        # Reuse evaluation configuration
+        evaluation_config = (
+            self.get_model_evaluation_config(
+                model_name,
+                stage
+            )
+        )
+
+        model_name = evaluation_config.model_name
+
+        stage = evaluation_config.stage
+
+        params = self.params[
+            "threshold_optimization"
+        ]
+
+        # Locate saved validation predictions
+        predictions_path = (
+            evaluation_config.predictions_dir
+            / "validation_predictions.csv"
+        )
+
+        # Threshold optimization output directory
+        output_dir = (
+            self.project_root
+            / self.config["artifacts"]["root_dir"]
+            / "threshold_optimization"
+            / model_name
+            / stage
+        )
+
+        create_directories([
+            output_dir
+        ])
+
+        self.logger.info(
+            f"Threshold optimization configuration "
+            f"initialized: {model_name} | {stage}"
+        )
+
+        return ThresholdOptimizationConfig(
+
+            model_name=model_name,
+
+            stage=stage,
+
+            predictions_path=predictions_path,
+
+            output_dir=output_dir,
+
+            default_threshold=float(
+                params["default_threshold"]
+            ),
+
+            minimum_recall=float(
+                params["minimum_recall"]
+            ),
+
+            strategies=tuple(
+                params["strategies"]
+            ),
+
+            selection_strategy=params[
+                "selection_strategy"
+            ],
+
+            tie_breaker=params[
+                "tie_breaker"
+            ],
+
+            use_unique_probabilities=params[
+                "use_unique_probabilities"
+            ]
         )

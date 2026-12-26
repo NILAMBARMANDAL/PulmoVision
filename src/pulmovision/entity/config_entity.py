@@ -38,9 +38,11 @@ class DataValidationConfig:
     expected_val_size: int
     expected_test_size: int
     expected_unique_test_size: int
+
     image_size: int
     valid_labels: tuple[int, ...]
     expected_dtype: str
+
     report_file: Path
 
 
@@ -85,8 +87,8 @@ class DataTransformationArtifact:
     val_loader: DataLoader
     test_loader: DataLoader
     unique_test_loader: DataLoader
-    
-    
+
+
 # =========================================
 # Model Training
 # =========================================
@@ -127,9 +129,9 @@ class ModelTrainerArtifact:
     history_path: Path
 
     total_epochs: int
-    early_stopped: bool\
-    
-    
+    early_stopped: bool
+
+
 # =========================================
 # Model Evaluation
 # =========================================
@@ -139,9 +141,12 @@ class ModelEvaluationConfig:
 
     model_name: str
     stage: str
+
     checkpoint_path: Path
+
     metrics_dir: Path
     predictions_dir: Path
+
     threshold: float
 
 
@@ -151,9 +156,54 @@ class ModelEvaluationArtifact:
     model_name: str
     stage: str
     split: str
+
     checkpoint_epoch: int
+
     metrics: dict
+
     metrics_path: Path
     predictions_path: Path
+
     inference_time_seconds: float
     total_samples: int
+
+
+# =========================================
+# Threshold Optimization
+# =========================================
+
+@dataclass(frozen=True)
+class ThresholdOptimizationConfig:
+
+    model_name: str
+    stage: str
+
+    predictions_path: Path
+    output_dir: Path
+
+    default_threshold: float
+    minimum_recall: float
+
+    strategies: tuple[str, ...]
+
+    selection_strategy: str
+    tie_breaker: str
+
+    use_unique_probabilities: bool
+
+
+@dataclass(frozen=True)
+class ThresholdOptimizationArtifact:
+
+    model_name: str
+    stage: str
+
+    selected_strategy: str
+    selected_threshold: float
+
+    default_metrics: dict
+    optimized_metrics: dict
+
+    threshold_table_path: Path
+    strategy_comparison_path: Path
+    selected_threshold_path: Path

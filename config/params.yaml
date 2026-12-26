@@ -57,3 +57,22 @@ early_stopping:
 
 model_training:
   pretrained: true
+
+threshold_optimization:
+
+  default_threshold: 0.5
+
+  minimum_recall: 0.99
+
+  strategies:
+    - default
+    - youden_j
+    - f1
+    - f2
+    - recall_constrained
+
+  selection_strategy: recall_constrained
+
+  tie_breaker: closest_to_default
+
+  use_unique_probabilities: true

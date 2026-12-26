@@ -82,7 +82,8 @@ def verify_selection_checksum(
         encoding="ascii"
     ).strip().lower()
 
-    # Read checksum from the original selection commit
+    # Read checksum from original selection commit.
+
     committed_hash = subprocess.check_output(
         [
             "git",
@@ -111,9 +112,13 @@ def verify_selection_checksum(
             "Frozen model selection has changed"
         )
 
-    print("\nSelection checksum verified successfully")
+    print(
+        "\nSelection checksum verified successfully"
+    )
 
-    print(f"SHA-256: {actual_hash}")
+    print(
+        f"SHA-256: {actual_hash}"
+    )
 
 
 # =========================================
@@ -124,9 +129,16 @@ def prepare_data(config):
 
     logger = config.logger
 
-    # Data ingestion
+    # -------------------------------------
+    # Stage 1: Data Ingestion
+    # -------------------------------------
+
     logger.info("=" * 60)
-    logger.info("STAGE 1: DATA INGESTION")
+
+    logger.info(
+        "STAGE 1: DATA INGESTION"
+    )
+
     logger.info("=" * 60)
 
     ingestion = DataIngestion(
@@ -137,9 +149,16 @@ def prepare_data(config):
         ingestion.initiate_data_ingestion()
     )
 
-    # Data validation
+    # -------------------------------------
+    # Stage 2: Data Validation
+    # -------------------------------------
+
     logger.info("=" * 60)
-    logger.info("STAGE 2: DATA VALIDATION")
+
+    logger.info(
+        "STAGE 2: DATA VALIDATION"
+    )
+
     logger.info("=" * 60)
 
     validation = DataValidation(
@@ -157,9 +176,16 @@ def prepare_data(config):
             "Dataset validation failed"
         )
 
-    # Data transformation
+    # -------------------------------------
+    # Stage 3: Data Transformation
+    # -------------------------------------
+
     logger.info("=" * 60)
-    logger.info("STAGE 3: DATA TRANSFORMATION")
+
+    logger.info(
+        "STAGE 3: DATA TRANSFORMATION"
+    )
+
     logger.info("=" * 60)
 
     transformation = DataTransformation(
@@ -184,6 +210,10 @@ def verify_results(
     expected_samples,
     selection
 ):
+
+    # -------------------------------------
+    # Verify evaluation metadata
+    # -------------------------------------
 
     if artifact.total_samples != expected_samples:
 
@@ -213,6 +243,10 @@ def verify_results(
 
     metrics = artifact.metrics
 
+    # -------------------------------------
+    # Verify frozen classification threshold
+    # -------------------------------------
+
     if not np.isclose(
         metrics["threshold"],
         selection["selected_threshold"],
@@ -223,6 +257,10 @@ def verify_results(
         raise ValueError(
             "Classification threshold mismatch"
         )
+
+    # -------------------------------------
+    # Verify confusion matrix
+    # -------------------------------------
 
     total = (
         metrics["TP"]
@@ -238,7 +276,10 @@ def verify_results(
         )
 
     calculated_accuracy = (
-        (metrics["TP"] + metrics["TN"])
+        (
+            metrics["TP"]
+            + metrics["TN"]
+        )
         / expected_samples
     )
 
@@ -251,6 +292,10 @@ def verify_results(
             "Accuracy verification failed"
         )
 
+    # -------------------------------------
+    # Verify artifact existence
+    # -------------------------------------
+
     if not artifact.metrics_path.is_file():
 
         raise FileNotFoundError(
@@ -262,6 +307,10 @@ def verify_results(
         raise FileNotFoundError(
             "Evaluation predictions missing"
         )
+
+    # -------------------------------------
+    # Load prediction CSV
+    # -------------------------------------
 
     predictions = pd.read_csv(
         artifact.predictions_path
@@ -281,6 +330,10 @@ def verify_results(
             "Duplicate prediction indices"
         )
 
+    # -------------------------------------
+    # Verify prediction probabilities
+    # -------------------------------------
+
     if not predictions[
         "probability"
     ].between(0, 1).all():
@@ -289,6 +342,10 @@ def verify_results(
             "Invalid prediction probabilities"
         )
 
+    # -------------------------------------
+    # Verify ground-truth labels
+    # -------------------------------------
+
     if not predictions[
         "true_label"
     ].isin([0, 1]).all():
@@ -296,6 +353,10 @@ def verify_results(
         raise ValueError(
             "Invalid ground-truth labels"
         )
+
+    # -------------------------------------
+    # Verify predicted labels
+    # -------------------------------------
 
     expected_predictions = (
         predictions["probability"]
@@ -311,6 +372,10 @@ def verify_results(
             "Prediction threshold verification failed"
         )
 
+    # -------------------------------------
+    # Verify saved JSON metrics
+    # -------------------------------------
+
     with open(
         artifact.metrics_path,
         "r",
@@ -319,7 +384,7 @@ def verify_results(
 
         saved_metrics = json.load(file)
 
-    for name in [
+    metric_names = [
         "accuracy",
         "precision",
         "recall",
@@ -328,9 +393,13 @@ def verify_results(
         "balanced_accuracy",
         "auc",
         "average_precision"
-    ]:
+    ]
 
-        value = float(saved_metrics[name])
+    for name in metric_names:
+
+        value = float(
+            saved_metrics[name]
+        )
 
         if not 0 <= value <= 1:
 
@@ -350,7 +419,8 @@ def verify_results(
             )
 
     print(
-        f"{artifact.split} evaluation verified successfully"
+        f"{artifact.split} evaluation "
+        f"verified successfully"
     )
 
 
@@ -371,11 +441,17 @@ def display_results(
 
     print("=" * 75)
 
-    print(f"Model: {artifact.model_name}")
+    print(
+        f"Model: {artifact.model_name}"
+    )
 
-    print(f"Stage: {artifact.stage}")
+    print(
+        f"Stage: {artifact.stage}"
+    )
 
-    print(f"Split: {artifact.split}")
+    print(
+        f"Split: {artifact.split}"
+    )
 
     print(
         f"Checkpoint epoch: "
@@ -391,6 +467,10 @@ def display_results(
         f"Threshold: "
         f"{metrics['threshold']:.6f}"
     )
+
+    # -------------------------------------
+    # Classification metrics
+    # -------------------------------------
 
     print("\nClassification Metrics")
 
@@ -414,11 +494,20 @@ def display_results(
             f"{metrics[name]:.6f}"
         )
 
+    # -------------------------------------
+    # Confusion matrix
+    # -------------------------------------
+
     print("\nConfusion Matrix")
 
     print("-" * 75)
 
-    for name in ["TP", "TN", "FP", "FN"]:
+    for name in [
+        "TP",
+        "TN",
+        "FP",
+        "FN"
+    ]:
 
         print(
             f"{name:<25}: "
@@ -429,6 +518,10 @@ def display_results(
         f"{'Total errors':<25}: "
         f"{metrics['FP'] + metrics['FN']}"
     )
+
+    # -------------------------------------
+    # Computational performance
+    # -------------------------------------
 
     print("\nComputational Performance")
 
@@ -449,13 +542,21 @@ def display_results(
         f"{metrics['images_per_second']:.2f}"
     )
 
+    # -------------------------------------
+    # Generated artifacts
+    # -------------------------------------
+
     print("\nSaved Artifacts")
 
     print("-" * 75)
 
-    print(artifact.metrics_path)
+    print(
+        artifact.metrics_path
+    )
 
-    print(artifact.predictions_path)
+    print(
+        artifact.predictions_path
+    )
 
 
 # =========================================
@@ -469,6 +570,9 @@ def create_comparison(
     output_dir
 ):
 
+    # Copy validation metrics to preserve
+    # the original frozen selection record.
+
     validation_metrics = dict(
         selection["validation_metrics"]
     )
@@ -481,9 +585,13 @@ def create_comparison(
         selection["validation_average_precision"]
     )
 
-    official_metrics = official_artifact.metrics
+    official_metrics = (
+        official_artifact.metrics
+    )
 
-    unique_metrics = unique_artifact.metrics
+    unique_metrics = (
+        unique_artifact.metrics
+    )
 
     metric_names = [
         "accuracy",
@@ -523,15 +631,19 @@ def create_comparison(
             "unique_test": unique_value,
 
             "official_gap": (
-                validation_value - official_value
+                validation_value
+                - official_value
             ),
 
             "unique_gap": (
-                validation_value - unique_value
+                validation_value
+                - unique_value
             )
         })
 
-    comparison = pd.DataFrame(records)
+    comparison = pd.DataFrame(
+        records
+    )
 
     comparison_path = (
         output_dir
@@ -545,7 +657,9 @@ def create_comparison(
 
     print("\n" + "=" * 100)
 
-    print("VALIDATION VS HELD-OUT TEST PERFORMANCE")
+    print(
+        "VALIDATION VS HELD-OUT TEST PERFORMANCE"
+    )
 
     print("=" * 100)
 
@@ -556,7 +670,8 @@ def create_comparison(
     )
 
     print(
-        f"\nComparison saved: {comparison_path}"
+        f"\nComparison saved: "
+        f"{comparison_path}"
     )
 
     return comparison
@@ -573,6 +688,10 @@ def save_summary(
     output_dir
 ):
 
+    # -------------------------------------
+    # Load official test metrics
+    # -------------------------------------
+
     with open(
         official_artifact.metrics_path,
         "r",
@@ -580,6 +699,10 @@ def save_summary(
     ) as file:
 
         official_metrics = json.load(file)
+
+    # -------------------------------------
+    # Load unique test metrics
+    # -------------------------------------
 
     with open(
         unique_artifact.metrics_path,
@@ -589,39 +712,56 @@ def save_summary(
 
         unique_metrics = json.load(file)
 
+    # -------------------------------------
+    # Construct final summary
+    # -------------------------------------
+
     summary = {
 
-        "model_name": selection["model_name"],
+        "model_name": (
+            selection["model_name"]
+        ),
 
-        "stage": selection["stage"],
+        "stage": (
+            selection["stage"]
+        ),
 
-        "checkpoint_epoch": selection[
-            "checkpoint_epoch"
-        ],
+        "checkpoint_epoch": (
+            selection["checkpoint_epoch"]
+        ),
 
-        "checkpoint_sha256": selection[
-            "checkpoint_sha256"
-        ],
+        "checkpoint_sha256": (
+            selection["checkpoint_sha256"]
+        ),
 
-        "selected_threshold": selection[
-            "selected_threshold"
-        ],
+        "selected_threshold": (
+            selection["selected_threshold"]
+        ),
 
-        "selection_split": selection[
-            "selection_split"
-        ],
+        "selection_split": (
+            selection["selection_split"]
+        ),
 
         "validation_metrics": {
+
             **selection["validation_metrics"],
-            "auc": selection["validation_auc"],
-            "average_precision": selection[
-                "validation_average_precision"
-            ]
+
+            "auc": (
+                selection["validation_auc"]
+            ),
+
+            "average_precision": (
+                selection["validation_average_precision"]
+            )
         },
 
-        "official_test_metrics": official_metrics,
+        "official_test_metrics": (
+            official_metrics
+        ),
 
-        "unique_test_metrics": unique_metrics
+        "unique_test_metrics": (
+            unique_metrics
+        )
     }
 
     summary_path = (
@@ -659,6 +799,10 @@ def main():
 
     logger = config.logger
 
+    # -------------------------------------
+    # Device configuration
+    # -------------------------------------
+
     device = torch.device(
         "cuda"
         if torch.cuda.is_available()
@@ -679,22 +823,39 @@ def main():
             f"GPU: {torch.cuda.get_device_name(0)}"
         )
 
+    # -------------------------------------
+    # Initialize final evaluator
+    # -------------------------------------
+
     evaluator = FinalEvaluation(
         config=config,
         device=device
     )
 
-    # Verify selection against Git commit
+    # -------------------------------------
+    # Verify frozen selection against Git
+    # -------------------------------------
+
     verify_selection_checksum(
         config,
         evaluator.selection_path
     )
 
-    # Verify checkpoint and dataset configuration
+    # -------------------------------------
+    # Verify checkpoint and dataset
+    # -------------------------------------
+
     selection = evaluator.verify_integrity()
 
-    # Prepare and validate actual data
+    # -------------------------------------
+    # Prepare and validate actual datasets
+    # -------------------------------------
+
     loaders = prepare_data(config)
+
+    # -------------------------------------
+    # Verify official test dataset size
+    # -------------------------------------
 
     if len(loaders.test_loader.dataset) != (
         selection["official_test_size"]
@@ -704,6 +865,10 @@ def main():
             "Official test dataset size mismatch"
         )
 
+    # -------------------------------------
+    # Verify deduplicated test dataset size
+    # -------------------------------------
+
     if len(loaders.unique_test_loader.dataset) != (
         selection["unique_test_size"]
     ):
@@ -712,20 +877,28 @@ def main():
             "Unique test dataset size mismatch"
         )
 
+    # -------------------------------------
+    # Verification-only mode
+    # -------------------------------------
+
     if args.verify_only:
 
         print("\n" + "=" * 75)
 
-        print("FINAL EVALUATION PRE-FLIGHT CHECKS PASSED")
+        print(
+            "FINAL EVALUATION PRE-FLIGHT CHECKS PASSED"
+        )
 
         print("=" * 75)
 
         print(
-            f"Model: {selection['model_name']}"
+            f"Model: "
+            f"{selection['model_name']}"
         )
 
         print(
-            f"Stage: {selection['stage']}"
+            f"Stage: "
+            f"{selection['stage']}"
         )
 
         print(
@@ -743,12 +916,18 @@ def main():
             f"{len(loaders.unique_test_loader.dataset)}"
         )
 
-        print("No test inference performed.")
+        print(
+            "No test inference performed."
+        )
 
         return
 
-    # Prevent accidental overwriting
+    # =====================================
+    # Prevent Accidental Overwriting
+    # =====================================
+
     existing_outputs = [
+
         evaluator.metrics_dir
         / "official_test_metrics.json",
 
@@ -762,7 +941,10 @@ def main():
         / "unique_test_predictions.csv",
 
         evaluator.output_dir
-        / "final_evaluation_summary.json"
+        / "final_evaluation_summary.json",
+
+        evaluator.output_dir
+        / "validation_test_comparison.csv"
     ]
 
     if any(
@@ -775,7 +957,10 @@ def main():
             "Inspect the previous results before rerunning."
         )
 
-    # Official test evaluation
+    # =====================================
+    # Stage 4: Official Test Evaluation
+    # =====================================
+
     logger.info("=" * 60)
 
     logger.info(
@@ -801,7 +986,10 @@ def main():
         "OFFICIAL TEST PERFORMANCE"
     )
 
-    # Unique test evaluation
+    # =====================================
+    # Stage 5: Unique Test Evaluation
+    # =====================================
+
     logger.info("=" * 60)
 
     logger.info(
@@ -827,7 +1015,18 @@ def main():
         "DEDUPLICATED TEST PERFORMANCE"
     )
 
-    # Compare results
+    # =====================================
+    # Stage 6: Performance Comparison
+    # =====================================
+
+    logger.info("=" * 60)
+
+    logger.info(
+        "STAGE 6: PERFORMANCE COMPARISON"
+    )
+
+    logger.info("=" * 60)
+
     create_comparison(
         selection,
         official_artifact,
@@ -835,7 +1034,18 @@ def main():
         evaluator.output_dir
     )
 
-    # Save summary
+    # =====================================
+    # Stage 7: Final Summary
+    # =====================================
+
+    logger.info("=" * 60)
+
+    logger.info(
+        "STAGE 7: FINAL SUMMARY GENERATION"
+    )
+
+    logger.info("=" * 60)
+
     summary_path = save_summary(
         selection,
         official_artifact,
@@ -844,22 +1054,43 @@ def main():
     )
 
     elapsed_time = (
-        time.perf_counter() - start_time
+        time.perf_counter()
+        - start_time
+    )
+
+    logger.info(
+        "Final evaluation completed successfully"
+    )
+
+    logger.info(
+        f"Execution time: {elapsed_time:.2f} seconds"
+    )
+
+    logger.info(
+        f"Summary saved: {summary_path}"
     )
 
     print("\n" + "=" * 75)
 
-    print("FINAL EVALUATION COMPLETED SUCCESSFULLY")
+    print(
+        "FINAL EVALUATION COMPLETED SUCCESSFULLY"
+    )
 
     print("=" * 75)
 
-    print(f"Summary: {summary_path}")
+    print(
+        f"Summary: {summary_path}"
+    )
 
     print(
         f"Execution time: "
         f"{elapsed_time:.2f} seconds"
     )
 
+
+# =========================================
+# Entry Point
+# =========================================
 
 if __name__ == "__main__":
 
